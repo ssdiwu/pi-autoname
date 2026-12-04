@@ -36,8 +36,8 @@
     "test:watch": "node --test --watch tests/*.test.ts"
   },
   "peerDependencies": {
-    "@earendil-works/pi-ai": "^1.4.0",
-    "@earendil-works/pi-coding-agent": "^1.4.0"
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*"
   },
   "pi": {
     "extensions": [

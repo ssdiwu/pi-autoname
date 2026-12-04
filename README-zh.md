@@ -223,7 +223,7 @@ Pi 的原生命令仍然可用：
 npm test
 ```
 
-Pi 在扩展运行时提供两个声明的 peer 依赖（`@earendil-works/pi-ai` 与 `@earendil-works/pi-coding-agent`，均为 `^1.4.0`）。当前集成基线是 Pi **1.6.0**（Node.js **24.16.0**）。命名调用使用 `ctx.modelRegistry.streamSimple().result()`，因此 Pi 负责解析提供方认证，包括不需要 API key 的提供方。
+Pi 在扩展运行时提供两个声明的 peer 依赖（`@earendil-works/pi-ai` 与 `@earendil-works/pi-coding-agent`，按 Pi 对宿主提供包的约定均声明为 `"*"`）。当前集成基线是 Pi **1.8.0**（Node.js **24.16.0**）。命名调用使用 `ctx.modelRegistry.streamSimple().result()`，因此 Pi 负责解析提供方认证，包括不需要 API key 的提供方。
 
 额外的离线检查会使用已安装的 Pi 加载器、runner、session manager 与模型运行时，配合内存测试提供方：
 

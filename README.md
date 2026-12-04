@@ -223,7 +223,7 @@ The repository has no development dependency. With Node.js 22.19.0 or later (Nod
 npm test
 ```
 
-Pi provides the two declared peer dependencies (`@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent`, both `^1.4.0`) at extension runtime. The current integration baseline is Pi **1.6.0** (Node.js **24.16.0**). Naming calls use `ctx.modelRegistry.streamSimple().result()` so Pi resolves provider authentication, including providers that do not require an API key.
+Pi provides the two declared peer dependencies (`@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent`, both `"*"` as Pi requires for host-provided packages) at extension runtime. The current integration baseline is Pi **1.8.0** (Node.js **24.16.0**). Naming calls use `ctx.modelRegistry.streamSimple().result()` so Pi resolves provider authentication, including providers that do not require an API key.
 
 An additional offline check uses the installed Pi loader, runner, session manager, and model runtime with an in-memory test provider:
 

@@ -6,6 +6,7 @@ import {
   MAX_COOLDOWN_MINUTES,
   MAX_NAME_LENGTH,
   MIN_COOLDOWN_MINUTES,
+  MIN_NAME_LENGTH,
   blockText,
   detectDominantUserLanguage,
   getAllUserDialogue,
@@ -118,37 +119,49 @@ describe("configuration and privacy", () => {
 describe("name quality and fallback", () => {
   it("accepts concise labels and rejects sentences", () => {
     assert.equal(isHighQualityName("API重构"), true);
-    assert.equal(isHighQualityName("Session naming fix"), true);
+    assert.equal(isHighQualityName("Session naming"), true);
     assert.equal(isHighQualityName("セッション命名"), true);
     assert.equal(isHighQualityName("세션 이름"), true);
-    assert.equal(isHighQualityName("Исправление имени"), true);
+    assert.equal(isHighQualityName("Имя сессии"), true);
     assert.equal(isHighQualityName("我想知道如何修复"), false);
     assert.equal(isHighQualityName("Good job!"), false);
     assert.equal(isHighQualityName("ab"), false);
+    // 下限：4 个字符不足以成为名称（门禁与提示词的 5-15 一致）。
+    assert.equal(isHighQualityName("a".repeat(MIN_NAME_LENGTH - 1)), false);
+    assert.equal(isHighQualityName("a".repeat(MIN_NAME_LENGTH)), true);
     assert.equal(isHighQualityName("a".repeat(MAX_NAME_LENGTH + 1)), false);
     assert.equal(isHighQualityName("你好，世界！不错"), false);
   });
 
   it("rejects echoes of the naming prompt instructions", () => {
     // 回归（真实坏例）：命名模型把提示词指令复述成标题 "Label in Chinese 5-15"。
+    // 该例已超出新门禁的 15 字符上限，仍必须被拒。
     assert.equal(isHighQualityName("Label in Chinese 5-15"), false);
     assert.equal(isHighQualityName("Write the label in Chinese"), false);
     assert.equal(isHighQualityName("the label language is Chinese"), false);
     assert.equal(isHighQualityName("characters or words"), false);
     assert.equal(isHighQualityName("user messages only"), false);
+    // 长度合规的回显也必须被拒：这几条只能由回显规则拦下，否则收窄长度后会漏测。
+    assert.equal(isHighQualityName("Write the label"), false);
+    assert.equal(isHighQualityName("the label must"), false);
+    assert.equal(isHighQualityName("label 5-15"), false);
     // 回归（二审发现）：回显规则误拒合法任务 "Fix the label alignment"。
-    assert.equal(isHighQualityName("Fix the label alignment"), true);
-    assert.equal(isHighQualityName("Label alignment fix"), true);
-    assert.equal(isHighQualityName("Session naming fix"), true);
+    // 等义短例（长度合规）继续守住不过度拒绝。
+    assert.equal(isHighQualityName("Fix the label"), true);
+    assert.equal(isHighQualityName("Label alignment"), true);
+    assert.equal(isHighQualityName("Session naming"), true);
     assert.equal(isHighQualityName("数据库连接修复"), true);
   });
 
   it("coerces verbose AI candidates into usable labels", () => {
-    assert.equal(coerceCandidateName("当前状态：pi-autoname 扩展已发布 0.7.4，工作树里有未提交的修复稿"), "当前状态：pi-autoname 扩展已发布 0.7.4");
+    // 首个分句足以作为标签时按分句收敛（不依赖长度截断）。
+    assert.equal(coerceCandidateName("数据库连接修复，检查失败重试并确认超时预算"), "数据库连接修复");
+    // 门禁收窄到 5-15 字符后，超长候选按既有截断逻辑收到 15 字符。
+    assert.equal(coerceCandidateName("当前状态：pi-autoname 扩展已发布 0.7.4，工作树里有未提交的修复稿"), "当前状态：pi-autonam");
     assert.equal(coerceCandidateName('"数据库连接修复"'), "数据库连接修复");
-    assert.equal(coerceCandidateName("Session naming fix!"), "Session naming fix");
+    assert.equal(coerceCandidateName("Session naming!"), "Session naming");
     // 回归（独立审查发现）：ASCII 句号此前漏出，质量门会拒绝可收敛的候选。
-    assert.equal(coerceCandidateName("Database retry fix."), "Database retry fix");
+    assert.equal(coerceCandidateName("Database retry."), "Database retry");
     assert.equal(coerceCandidateName("命名扩展工作状态检查"), "命名扩展工作状态检查");
     assert.ok(coerceCandidateName("很".repeat(80)).length <= MAX_NAME_LENGTH);
   });
@@ -166,13 +179,32 @@ describe("name quality and fallback", () => {
   });
 
   it("turns user requests into short fallback labels", () => {
-    assert.equal(smartFallbackName("Can you please help me fix the database connection"), "fix the database connection");
+    assert.equal(smartFallbackName("Can you please fix the retry backoff logic"), "fix the retry");
     assert.equal(smartFallbackName("Fix the bug. Then deploy it."), "Fix the bug");
     assert.equal(smartFallbackName("数据库连接的问题吗"), "数据库连接的问题");
     assert.equal(smartFallbackName("<hc from=\"t28\">帮我确认命名功能是否正常</hc>"), "帮我确认命名功能是否正常");
     assert.ok(smartFallbackName("A".repeat(200)).length <= MAX_NAME_LENGTH);
     assert.ok(smartFallbackName("长".repeat(100)).length <= MAX_NAME_LENGTH);
     assert.ok(isHighQualityName(smartFallbackName("Refactor database connection retry behavior and improve timeout handling")));
+  });
+
+  it("never cuts a word in half when clamping to the length limit", () => {
+    // A short limit left no room for the old "> MAX/2" rule, which cut
+    // mid-word ("fix the databas") and the quality gate accepted it.
+    const long = "Can you please help me fix the database connection";
+    const clamped = smartFallbackName(long);
+    assert.ok(clamped.length <= MAX_NAME_LENGTH, `too long: ${clamped}`);
+    // Every word in the result must be a whole word of the source, not a
+    // prefix of one: "databas" is a substring of "database" but is not the word.
+    const sourceWords = new Set(long.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")));
+    for (const word of clamped.split(/\s+/).filter(Boolean)) {
+      const bare = word.replace(/[^\p{L}\p{N}]/gu, "");
+      assert.ok(sourceWords.has(bare), `"${word}" is not a whole word of the source`);
+    }
+    // A label that ends on a function word names nothing.
+    assert.equal(isHighQualityName("fix the"), false);
+    assert.equal(isHighQualityName("Implement the"), false);
+    assert.equal(isHighQualityName("fix the retry"), true);
   });
 });
 

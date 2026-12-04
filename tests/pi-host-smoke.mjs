@@ -119,14 +119,14 @@ try {
   assert.equal(requests.at(-1).options.reasoning, "low");
   assert.equal(requests.at(-1).selected.id, model.id);
   assert.match(requests.at(-1).context.messages[0].content[0].text, /zh-CN/);
-  faux.setResponses([fauxAssistantMessage([{ type: "thinking", thinking: "Consider a concise title.\nRuntime naming verification" }])]);
+  faux.setResponses([fauxAssistantMessage([{ type: "thinking", thinking: "Consider a concise title.\nRuntime naming" }])]);
   await runner.getCommand("autoname").handler("", runner.createCommandContext());
-  assert.equal(session.getSessionName(), "Runtime naming verification");
+  assert.equal(session.getSessionName(), "Runtime naming");
   writeConfig({});
-  user("Refactor database connection retry behavior and improve timeout handling");
+  user("Fix connection pool leaks in the database layer");
   faux.setResponses([() => { throw new Error("offline fixture model failure"); }]);
   await runner.getCommand("autoname").handler("", runner.createCommandContext());
-  assert.equal(session.getSessionName(), "Refactor database connection");
+  assert.equal(session.getSessionName(), "Fix connection");
   let routes = 0;
   // Explicit language disables the auto language gate: this fixture's accumulated
   // user history is mixed-language, and the scripted Chinese answer below must pass.

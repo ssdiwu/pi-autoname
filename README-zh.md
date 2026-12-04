@@ -209,7 +209,7 @@ Pi 的原生命令仍然可用：
 - **扩展入口**：`index.ts` 导出默认函数 `extension(pi: ExtensionAPI)`；`package.json` 通过 `pi.extensions` 注册它。
 - **使用到的事件**：`session_start`、`session_info_changed`、`message_end`、`before_agent_start` / `agent_start`、`agent_settled`、`session_shutdown`，以及 `/autoname` 命令。
 - **配置契约**：`~/.pi/agent/pi-autoname.json` 的字段含义与默认值见上文配置表；配置文件只在首次使用时生成。
-- **命名结果约束**：名称简短稳定，来自会话语义，经过清洗和质量校验；AI 回复取第一个非空文本行，没有文本时取最后一个非空思考行，与本地降级标签共用 30 字符上限。命名请求不带 system prompt（英文系统框会把标签引向英文），输出预算为 2000 token。
+- **命名结果约束**：名称简短稳定，来自会话语义，经过清洗和质量校验；质量门接受 5–15 字符，与命名提示词给模型的长度要求一致，AI 回复与本地降级标签同用该范围，超长候选截断到 15 字符。AI 回复取第一个非空文本行，没有文本时取最后一个非空思考行。命名请求不带 system prompt（英文系统框会把标签引向英文），输出预算为 2000 token。
 - **数据边界**：会话内容和标题不写入日志、不发送未授权提供方、不额外持久化为提示词。发送给模型的是脱敏后的近期摘录。
 - **模型调用**：命名请求走 Pi 公开模型接口 `ctx.modelRegistry.streamSimple().result()`，由 Pi 负责认证、提供方路由与取消；扩展不硬编码 provider、模型或 Key。
 - **时间预算**：单次尝试 75 秒，共享总预算 90 秒；空响应在同一模型延时重试一次。

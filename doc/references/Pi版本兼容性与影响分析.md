@@ -74,7 +74,7 @@ The PTY check runs the real interactive CLI with an offline faux provider and ve
 
 首个任务最多触发提前命名与收口修订两轮；收口时较新的上下文会替代未完成的初始请求。初始 marker 的可选 `provisional: true` 在 reload 后恢复待完成的修订，旧 marker 的冷却行为不变。工具调用／思考块本身以及失败／取消的回复不触发提前命名。
 
-自动与 `/autoname` 共享命名核心。`language` 为有效 BCP 47 locale 时优先作为 AI 语言要求，默认或非法配置回到 `auto` 检测；本地提取不能翻译文本。AI 正文取首个非空行，仅思考块输出取最后非空行，再与本地降级共用 30 字符上限和质量门禁；这些规则不保证语义质量。单次模型尝试在 12 秒时发出取消信号，所有模型共用 30 秒预算；宿主认证也处于该尝试的取消信号范围。这是协作式取消，依赖宿主及 provider 响应 AbortSignal；若第三方实现忽略取消，不能保证硬性截止。标题仍适用时不重复改写。`respectManualName: true` 保持手工名称，直到显式运行 `/autoname`。
+自动与 `/autoname` 共享命名核心。`language` 为有效 BCP 47 locale 时优先作为 AI 语言要求，默认或非法配置回到 `auto` 检测；本地提取不能翻译文本。AI 正文取首个非空行，仅思考块输出取最后非空行，再与本地降级共用 15 字符上限和质量门禁（5–15 字符）；这些规则不保证语义质量。单次模型尝试在 12 秒时发出取消信号，所有模型共用 30 秒预算；宿主认证也处于该尝试的取消信号范围。这是协作式取消，依赖宿主及 provider 响应 AbortSignal；若第三方实现忽略取消，不能保证硬性截止。标题仍适用时不重复改写。`respectManualName: true` 保持手工名称，直到显式运行 `/autoname`。
 
 ## 隐私边界
 

@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
-import { DEFAULT_CONFIG } from "../extensions/lib.ts";
+import { DEFAULT_CONFIG, MAX_NAME_LENGTH } from "../extensions/lib.ts";
 import { TITLE_FRAME_MS } from "../extensions/title-spinner.ts";
 
 let instance = 0;
@@ -115,10 +115,10 @@ describe("early naming and terminal title composition", () => {
     let finishRefinement: any;
     let pass = 0;
     const test = await setup(t, { mode: "tui", branch: userBranch(), complete: async () => ++pass === 1
-      ? result("Early database title") : new Promise(resolve => { finishRefinement = resolve; }) });
+      ? result("Early DB title") : new Promise(resolve => { finishRefinement = resolve; }) });
     await test.emit("agent_start");
     await test.response(response);
-    assert.equal(test.name, "Early database title");
+    assert.equal(test.name, "Early DB title");
     assert.match(test.calls[0].context.messages[0].content[0].text, /Investigating database failures/);
     assert.match(test.titles.at(-1)!, busy, "early naming must not clear main-agent activity");
     await test.emit("agent_end");
@@ -128,9 +128,9 @@ describe("early naming and terminal title composition", () => {
     assert.equal(test.calls.length, 2);
     assert.match(test.calls[1].context.messages[0].content[0].text, /Repaired the connection pool/);
     assert.match(test.titles.at(-1)!, busy, "refinement must animate after main-agent settlement");
-    finishRefinement(result("Connection pool repair"));
+    finishRefinement(result("Pool repair"));
     await flush();
-    assert.equal(test.titles.at(-1), "π - Connection pool repair");
+    assert.equal(test.titles.at(-1), "π - Pool repair");
     assert.equal(test.markers[0].provisional, true);
     assert.equal(test.markers.at(-1).provisional, undefined);
     assert.ok(test.markers.every(marker => !busy.test(marker.name)));
@@ -146,14 +146,14 @@ describe("early naming and terminal title composition", () => {
     await test.settled();
     assert.equal(test.calls.length, 2);
     assert.equal(test.calls[0].options.signal.aborted, true);
-    resolves[0](result("Stale early title"));
+    resolves[0](result("Stale early"));
     await flush();
     assert.equal(test.name, undefined);
     assert.match(test.titles.at(-1)!, busy);
-    resolves[1](result("Final database title"));
+    resolves[1](result("Final DB title"));
     await flush();
-    assert.equal(test.name, "Final database title");
-    assert.equal(test.titles.at(-1), "π - Final database title");
+    assert.equal(test.name, "Final DB title");
+    assert.equal(test.titles.at(-1), "π - Final DB title");
   });
 
   it("lets manual names cancel early or final work without clearing a still-busy agent", async t => {
@@ -167,7 +167,7 @@ describe("early naming and terminal title composition", () => {
       assert.ok(test.calls.every(call => call.options.signal.aborted));
       if (phase === "early") assert.match(test.titles.at(-1)!, busy);
       else assert.equal(test.titles.at(-1), "π - My chosen title");
-      resolves.forEach(resolve => resolve(result("Late generated title")));
+      resolves.forEach(resolve => resolve(result("Late title")));
       await flush();
       await test.settled();
       assert.equal(test.name, "My chosen title");
@@ -180,7 +180,7 @@ describe("early naming and terminal title composition", () => {
     let pass = 0;
     const resolves: any[] = [];
     const test = await setup(t, { mode: "tui", branch: userBranch(), complete: async () => ++pass === 1
-      ? result("Provisional database title") : new Promise(resolve => resolves.push(resolve)) });
+      ? result("Provisional") : new Promise(resolve => resolves.push(resolve)) });
     await test.emit("agent_start");
     await test.response(response);
     await test.settled();
@@ -188,13 +188,13 @@ describe("early naming and terminal title composition", () => {
     assert.equal(test.calls[1].options.signal.aborted, true);
     await test.settled();
     assert.equal(test.calls.length, 3);
-    resolves[0](result("Old refinement title"));
+    resolves[0](result("Old refinement"));
     await flush();
-    assert.equal(test.name, "Provisional database title");
+    assert.equal(test.name, "Provisional");
     assert.match(test.titles.at(-1)!, busy);
-    resolves[1](result("Reloaded final title"));
+    resolves[1](result("Reloaded final"));
     await flush();
-    assert.equal(test.titles.at(-1), "π - Reloaded final title");
+    assert.equal(test.titles.at(-1), "π - Reloaded final");
     await test.settled();
     assert.equal(test.calls.length, 3);
   });
@@ -206,15 +206,15 @@ describe("early naming and terminal title composition", () => {
     await test.response(response);
     const manual = test.manual();
     assert.equal(test.calls[0].options.signal.aborted, true);
-    resolves[0](result("Stale early title"));
+    resolves[0](result("Stale early"));
     await flush();
     assert.match(test.titles.at(-1)!, busy);
-    resolves[1](result("Explicit task title"));
+    resolves[1](result("Explicit task"));
     await manual;
     assert.match(test.titles.at(-1)!, busy);
     await test.settled();
     assert.equal(test.calls.length, 2);
-    assert.equal(test.titles.at(-1), "π - Explicit task title");
+    assert.equal(test.titles.at(-1), "π - Explicit task");
   });
 
   it("clears naming animation after early/refinement failure and preserves fallback cooldown on reload", async t => {
@@ -393,14 +393,14 @@ describe("extension naming integration", () => {
     const test = await setup(t, {
       complete: async () => { throw new Error("offline failure"); },
       branch: [
-        { type: "message", message: { role: "user", content: "自动命名的模型链路需要重新检查一遍，确认每层回湸顺序" } },
+        { type: "message", message: { role: "user", content: "自动命名的模型链路重查，确认每层回退顺序" } },
         { type: "message", message: { role: "assistant", content: "好的，开始检查。" } },
         { type: "message", message: { role: "user", content: "Summarize now" } },
         { type: "message", message: { role: "assistant", content: "Done." } },
       ],
     });
     await test.manual();
-    assert.equal(test.name, "自动命名的模型链路需要重新检查一遍");
+    assert.equal(test.name, "自动命名的模型链路重查");
     assert.equal(test.markers[0]?.source, "fallback");
   });
 
@@ -420,11 +420,11 @@ describe("extension naming integration", () => {
     const test = await setup(t, {
       mode: "tui",
       branch: [{ type: "message", message: { role: "user", content: "Investigate database failures" } }],
-      complete: async () => ({ content: [{ type: "text", text: ++pass === 1 ? "Database diagnostics" : "Share card gesture repair" }] }),
+      complete: async () => ({ content: [{ type: "text", text: ++pass === 1 ? "DB diagnostics" : "Share card fix" }] }),
     });
     await test.emit("agent_start");
     await test.response({ role: "assistant", stopReason: "toolUse", content: [{ type: "text", text: "Investigating database failures" }] });
-    assert.equal(test.name, "Database diagnostics");
+    assert.equal(test.name, "DB diagnostics");
     test.branch.push({ type: "message", message: { role: "toolResult", content: [
       { type: "text", text: 'Database task superseded. Actual completed outcome: share card gesture repair. {"password":"tool-secret-fixture"}' },
     ] } });
@@ -434,8 +434,8 @@ describe("extension naming integration", () => {
     assert.match(prompt, /<tool-result>[\s\S]*Actual completed outcome: share card gesture repair/);
     assert.doesNotMatch(prompt, /tool-secret-fixture/);
     assert.match(prompt, /names the current task and its latest outcome/);
-    assert.equal(test.name, "Share card gesture repair");
-    assert.equal(test.titles.at(-1), "π - Share card gesture repair");
+    assert.equal(test.name, "Share card fix");
+    assert.equal(test.titles.at(-1), "π - Share card fix");
     await test.settled();
     assert.equal(test.calls.length, 2, "the existing ten-minute cooldown still applies");
   });
@@ -444,13 +444,13 @@ describe("extension naming integration", () => {
     let passes = 0;
     const test = await setup(t, {
       branch: [{ type: "message", message: { role: "user", content: "Fix database connections" } }],
-      complete: async () => ({ content: [{ type: "text", text: ++passes === 1 ? "Database diagnostics" : "Connection pool repair" }] }),
+      complete: async () => ({ content: [{ type: "text", text: ++passes === 1 ? "DB diagnostics" : "Pool repair" }] }),
     });
     await test.response({ role: "assistant", stopReason: "toolUse", content: [
       { type: "text", text: "Investigating connection failures" },
       { type: "toolCall", id: "inspect", name: "inspect", arguments: {} },
     ] });
-    assert.equal(test.name, "Database diagnostics", "the first title must not wait for agent_settled");
+    assert.equal(test.name, "DB diagnostics", "the first title must not wait for agent_settled");
     assert.equal(test.markers[0].provisional, true);
     const initialPrompt = test.calls[0].context.messages[0].content[0].text;
     assert.match(initialPrompt, /Fix database connections/);
@@ -458,7 +458,7 @@ describe("extension naming integration", () => {
     await test.response({ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Repaired the leaking connection pool" }] });
     assert.equal(test.calls.length, 1, "later responses must not restart initial naming");
     await test.settled();
-    assert.equal(test.name, "Connection pool repair");
+    assert.equal(test.name, "Pool repair");
     assert.equal(test.calls.length, 2, "settlement refines once despite the normal cooldown");
     assert.match(test.calls[1].context.messages[0].content[0].text, /Repaired the leaking connection pool/);
     assert.equal(test.markers.at(-1).provisional, undefined);
@@ -579,11 +579,12 @@ describe("extension naming integration", () => {
 
   it("keeps long clean local fallbacks inside the shared quality limit", async t => {
     const test = await setup(t, {
-      user: "Refactor database connection retry behavior and improve timeout handling",
+      user: "Fix connection pool leaks in the database layer",
       complete: async () => { throw new Error("fixture failure"); },
     });
     await test.manual();
-    assert.equal(test.name, "Refactor database connection");
+    assert.equal(test.name, "Fix connection");
+    assert.ok(test.name!.length <= MAX_NAME_LENGTH);
     assert.equal(test.markers[0].source, "fallback");
   });
 

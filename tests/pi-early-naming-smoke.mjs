@@ -65,7 +65,7 @@ try {
       name: "gated_fixture", label: "Gated fixture", description: "Wait for the early title without completing the task.",
       parameters: { type: "object", properties: {}, additionalProperties: false },
       async execute() {
-        await waitFor(() => manager.getSessionName() === "Database diagnostics", "initial name must arrive while the tool is still running");
+        await waitFor(() => manager.getSessionName() === "DB diagnostics", "initial name must arrive while the tool is still running");
         assert.equal(settled, false);
         assert.equal(naming.state.callCount, 1);
         assert.match(titles.at(-1), busyTitle, "the agent must still animate after early naming");
@@ -89,18 +89,18 @@ try {
       assert.match(prompt, /Fix database connections/);
       assert.match(prompt, /Investigating database connection failures/);
       assert.doesNotMatch(prompt, /Repaired the leaking connection pool/);
-      return fauxAssistantMessage("Database diagnostics");
+      return fauxAssistantMessage("DB diagnostics");
     },
     context => {
       assert.match(JSON.stringify(context), /Latest confirmed outcome: share-card gesture repair/);
       assert.match(JSON.stringify(context), /<tool-result>/);
       assert.match(titles.at(-1), busyTitle, "the naming request must animate after the agent settles");
-      return fauxAssistantMessage("Share card gesture repair");
+      return fauxAssistantMessage("Share card fix");
     },
   ]);
   await session.prompt("Fix database connections");
-  await waitFor(() => manager.getSessionName() === "Share card gesture repair", "settlement must refine using the finished task");
-  await waitFor(() => titles.at(-1) === "π - Share card gesture repair", "final title must be idle after refinement");
+  await waitFor(() => manager.getSessionName() === "Share card fix", "settlement must refine using the finished task");
+  await waitFor(() => titles.at(-1) === "π - Share card fix", "final title must be idle after refinement");
   assert.equal(toolObservedTitle, true);
   assert.equal(settled, true);
   assert.equal(naming.state.callCount, 2);
@@ -108,7 +108,7 @@ try {
   const markers = manager.getBranch().filter(entry => entry.type === "custom" && entry.customType === "pi-autoname-state");
   assert.equal(markers[0].data.provisional, true);
   assert.equal(markers.at(-1).data.provisional, undefined);
-  session.setSessionName("Share card gesture repair");
+  session.setSessionName("Share card fix");
   await waitFor(() => manager.getBranch().some(entry => entry.type === "custom" && entry.customType === "pi-autoname-state" && entry.data.event === "user_rename"), "same-name manual choice must be observed through Pi's real event path");
   assert.equal(naming.state.callCount, 2);
   console.log("PASS: actual Pi AgentSession names before a gated tool completes, refines once at settlement, uses a changed task found only in a tool result, keeps TUI title activity through both phases, and recognizes a same-name manual choice (offline providers)");

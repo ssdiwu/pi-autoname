@@ -39,10 +39,10 @@ export default function extension(pi: ExtensionAPI): void
 - `buildLanguageInstruction(parts, fallbackLocale, explicitLanguage)` — 生成显式语言提示；显式 language 优先，其次用户语言，无可判定用户语言时才采用可选 locale 兜底
 - `normalizeConfig(input)` — 配置规范化，包括 BCP 47 语言配置（非法值回到 auto）
 - `parseModelRef(modelName)` — 解析 provider/modelId 与六种思考级别后缀，未知后缀保留
-- `limitNameLength(text)` — AI／本地降级共用 30 字符上限，优先保留完整单词，不切断 UTF-16 代理对
+- `limitNameLength(text)` — AI／本地降级共用 15 字符上限，优先保留完整单词，不切断 UTF-16 代理对
 - `getDialogueOptions(includeCustomMessages)` — 按 `includeCustomMessages` 生成 `custom_message` 过滤选项（关闭 / 全部 / `customType` 白名单）
 - `redactSensitiveText(text)` — 敏感信息脱敏
-- `isHighQualityName(name)` — 名称质量检查，含提示词指令回显拒绝
+- `isHighQualityName(name)` — 名称质量检查（5–15 字符），含提示词指令回显拒绝
 - `matchesNamingLanguage(name, language)` — 标签文字体系与判定语言的一致性检查；命名链中语言不符的 AI 候选作废并走下一候选，本地降级在近期证据窗口内用它回溯更早轮次
 - `blockText(content)` — 从消息 content 抽纯文本
 - `smartFallbackName(text)` — 降级命名生成

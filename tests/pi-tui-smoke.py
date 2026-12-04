@@ -52,13 +52,13 @@ export default function (pi) {{
     parameters: {{ type: "object", properties: {{}}, additionalProperties: false }},
     async execute() {{
       const deadline = Date.now() + 5000;
-      while (pi.getSessionName() !== "Database diagnostics" && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
-      if (pi.getSessionName() !== "Database diagnostics") throw new Error("Early naming did not complete before the tool");
+      while (pi.getSessionName() !== "DB diagnostics" && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+      if (pi.getSessionName() !== "DB diagnostics") throw new Error("Early naming did not complete before the tool");
       return {{ content: [{{ type: "text", text: "Located the connection pool leak" }}], details: {{}} }};
     }},
   }});
   pi.on("session_start", () => {{
-    naming.setResponses([fauxAssistantMessage("Database diagnostics"), fauxAssistantMessage("Connection pool repair")]);
+    naming.setResponses([fauxAssistantMessage("DB diagnostics"), fauxAssistantMessage("Pool repair")]);
     faux.setResponses([
       fauxAssistantMessage([
         {{ type: "text", text: "Investigating database connection failures" }},
@@ -138,8 +138,8 @@ export default function (pi) {{
         start = len(titles())
         send("Fix database connections\r")
         wait_for(lambda: len(set(animated(titles()[start:]))) >= 3, "three distinct spinner frames during inference")
-        wait_for(lambda: any(title.endswith(" - Database diagnostics") for title in animated(titles()[start:])), "early title must appear with animation while the tool/task is active")
-        wait_for(lambda: titles()[-1] == "π - Connection pool repair", "settled refinement restores the final idle title")
+        wait_for(lambda: any(title.endswith(" - DB diagnostics") for title in animated(titles()[start:])), "early title must appear with animation while the tool/task is active")
+        wait_for(lambda: titles()[-1] == "π - Pool repair", "settled refinement restores the final idle title")
         idle_count = len(titles())
         drain(0.4)
         assert len(titles()) == idle_count, "idle titles must not keep polling"

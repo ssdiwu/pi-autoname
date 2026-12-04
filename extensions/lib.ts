@@ -3,11 +3,17 @@
  * Extracted for testability — no side effects, no fs, no network.
  */
 
-/** A name this short was likely a failed AI response */
-export const MIN_NAME_LENGTH = 3;
+/**
+ * Lower bound of the quality gate — mirrors the prompt's own "5-15 characters"
+ * instruction so users see the same rule the model is given.
+ */
+export const MIN_NAME_LENGTH = 5;
 
-/** Max length for a session name — anything longer is likely a raw sentence */
-export const MAX_NAME_LENGTH = 30;
+/**
+ * Upper bound of the quality gate, shared with `limitNameLength`. Anything
+ * longer is likely a raw sentence; mirrors the prompt's "5-15 characters".
+ */
+export const MAX_NAME_LENGTH = 15;
 
 /** Names matching this pattern are raw-slice fallbacks (bad) */
 export const RAW_SLICE_RE =
@@ -292,6 +298,10 @@ export function isHighQualityName(name: string): boolean {
   if (PROMPT_ECHO_RES.some((re) => re.test(name))) return false;
   if (SENTENCE_END_RE.test(name)) return false;
   if ((name.match(/[，,。！？!?]/g) || []).length > 1) return false;
+  if (/[\s,，、.。:：;；]$/.test(name)) return false;
+  // A label that ends on a function word ("fix the", "implement the") names
+  // nothing; it is a truncated sentence, not a label.
+  if (/(?:^|\s)(?:the|a|an|and|or|of|to|in|on|for|with|at|by|from|is|are|was|were|be|been)$/i.test(name)) return false;
   return /[\p{L}\p{N}]/u.test(name);
 }
 
@@ -333,8 +343,21 @@ export function limitNameLength(text: string): string {
   let prefix = text.slice(0, MAX_NAME_LENGTH);
   // Do not cut an astral character between its UTF-16 surrogate halves.
   prefix = prefix.replace(/[\uD800-\uDBFF]$/, "");
+  // Prefer a word boundary. A short limit leaves little room, so the old
+  // "> MAX/2" rule cut mid-word ("fix the databas") and the quality gate then
+  // accepted the broken word. Cut at the last space whenever one exists.
   const space = prefix.lastIndexOf(" ");
-  return (space > MAX_NAME_LENGTH / 2 ? prefix.slice(0, space) : prefix).trim();
+  if (space > 0) {
+    const cut = prefix.slice(0, space).trim();
+    // "Implement the" / "fix the" carry no information: drop the trailing
+    // function word instead of keeping a name that ends on a stop word.
+    const trimmed = cut.replace(/[\s,，、.。:：;；]+$/, "").trim();
+    const withoutStop = trimmed.replace(/\s(?:the|a|an|and|or|of|to|in|on|for|with|at|by|from|is|are|was|were|be|been)$/i, "").trim();
+    if (withoutStop.length >= MIN_NAME_LENGTH) return withoutStop;
+    return trimmed.length > 0 ? trimmed : cut;
+  }
+  // No space to cut on: fall back to the hard cut.
+  return prefix.trim();
 }
 
 /**

@@ -4,6 +4,13 @@ This project follows the basic format of [Keep a Changelog](https://keepachangel
 
 For new releases, use headings in the format `## [x.y.z] - YYYY-MM-DD`. When an entry can be linked unambiguously to a GitHub issue, append `(#xx)`. Historical entries keep their original heading format.
 
+## [Unreleased]
+
+### Changed
+
+- The name quality gate is narrowed from 3–30 characters to 5–15 characters, matching the length the naming prompt asks the model for. Candidates above the limit are still clamped, so 16–30 character AI candidates and local fallback names are no longer kept whole.
+- Overlong names are now clamped at a word boundary instead of mid-word (the short limit used to produce fragments such as "fix the databas", which the quality gate then accepted); names ending on a function word such as "the" or "and" are rejected.
+
 ## [0.7.7] - 2026-12-04
 
 - The development and verification baseline is aligned to Pi 1.8.0; `peerDependencies` are declared as `"*"` per Pi's official convention, without restricting the host version.

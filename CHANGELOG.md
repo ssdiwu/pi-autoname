@@ -4,6 +4,10 @@ This project follows the basic format of [Keep a Changelog](https://keepachangel
 
 For new releases, use headings in the format `## [x.y.z] - YYYY-MM-DD`. When an entry can be linked unambiguously to a GitHub issue, append `(#xx)`. Historical entries keep their original heading format.
 
+## [0.7.7] - 2026-12-04
+
+- The development and verification baseline is aligned to Pi 1.8.0; `peerDependencies` are declared as `"*"` per Pi's official convention, without restricting the host version.
+
 ## [0.7.6] - 2026-11-25
 
 - Automatic session naming and `/autoname` support Pi 1.6.0.

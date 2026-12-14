@@ -19,6 +19,7 @@ function createRuntime(options: {
   config?: AutonameConfig;
   name?: string;
   deferNameEcho?: boolean;
+  appendMarker?: NamingControllerRuntime["appendMarker"];
   generated?: NamingResult | undefined;
   generate?: (request: NamingRequest) => Promise<NamingResult | undefined>;
 } = {}) {
@@ -33,7 +34,7 @@ function createRuntime(options: {
     now: () => now,
     getConfig: () => ({ ...DEFAULT_CONFIG, ...options.config }),
     getCurrentName: () => name,
-    appendMarker: (marker) => markers.push(marker),
+    appendMarker: options.appendMarker ?? ((marker) => markers.push(marker)),
     setSessionName: (next) => {
       name = next;
       setNames.push(next);
@@ -83,6 +84,68 @@ describe("naming lifecycle", () => {
     await test.controller.handleSettled();
     assert.equal(test.name, "Settled title");
     assert.deepEqual(test.requests.map(request => request.mode), ["periodic"]);
+  });
+
+  it("keeps the draft as the anchor if refinement fails, without retrying on reload", async () => {
+    const config = { namingMode: "anchored" } as const;
+    let passes = 0;
+    const test = createRuntime({ config, generate: async () => ++passes === 1
+      ? { name: "C++ build", source: "fallback" } : undefined });
+    await test.controller.handleResponse(firstPair);
+    await test.controller.handleSettled();
+    const restored = createRuntime({ config, name: test.name, generated: { name: "Cache tests", source: "ai" } });
+    restored.controller.restore(parseRenameMarker(test.markers.at(-1)), test.name);
+    await restored.controller.handleSettled();
+    assert.equal(restored.requests.length, 0);
+    restored.advance(10 * 60_000);
+    await restored.controller.handleSettled();
+    assert.equal(restored.name, "C++ build + Cache tests");
+  });
+
+  it("does not revive a cancelled refinement on reload after /autoname fails", async () => {
+    const config = { namingMode: "anchored" } as const;
+    for (const preempt of [false, true]) {
+      const test = createRuntime({ config, generate: async request => request.mode === "initial"
+        ? { name: "Early draft", source: "ai" } : undefined });
+      await test.controller.handleResponse(firstPair);
+      const pending = preempt ? test.controller.handleSettled() : undefined;
+      await test.controller.renameManually();
+      await pending;
+      const restored = createRuntime({ config, name: test.name });
+      restored.controller.restore(parseRenameMarker(test.markers.at(-1)), test.name);
+      await restored.controller.handleSettled();
+      assert.equal(restored.requests.length, 0);
+    }
+  });
+
+  it("contains storage errors when finalizing a draft after failed refinement", async () => {
+    let writes = 0;
+    const test = createRuntime({
+      config: { namingMode: "anchored" },
+      generate: async request => request.mode === "initial" ? { name: "Early draft", source: "ai" } : undefined,
+      appendMarker: () => { if (++writes > 1) throw new Error("storage error"); },
+    });
+    await test.controller.handleResponse(firstPair);
+    await assert.doesNotReject(test.controller.handleSettled());
+    assert.equal(writes, 2);
+    assert.equal(test.name, "Early draft");
+  });
+
+  it("clears the anchor on /name and respects manual protection until /autoname", async () => {
+    const names = ["First topic", "Fresh start", "Cache tests"];
+    const test = createRuntime({ config: { namingMode: "anchored", respectManualName: true },
+      generate: async () => ({ name: names.shift()!, source: "ai" }) });
+    await test.controller.handleSettled();
+    test.renameExternally("My + name");
+    test.controller.handleSessionNameChange(test.name);
+    test.advance(10 * 60_000);
+    await test.controller.handleSettled();
+    assert.equal(test.requests.length, 1);
+    await test.controller.renameManually();
+    assert.equal(test.name, "Fresh start");
+    test.advance(10 * 60_000);
+    await test.controller.handleSettled();
+    assert.equal(test.name, "Fresh start + Cache tests");
   });
 
   it("does not repeatedly request a title after an unsuccessful early attempt", async () => {

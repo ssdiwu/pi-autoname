@@ -111,6 +111,67 @@ describe("early naming and terminal title composition", () => {
   const result = (text: string) => ({ content: [{ type: "text", text }] });
   const busy = /^π - [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] - /;
 
+  it("anchors the settled label and replaces only the latest topic across reloads", async t => {
+    const labels = ["Early draft", "Pool repair", "Cache tests", "Index tuning", "Pool repair"];
+    const test = await setup(t, {
+      mode: "tui", branch: userBranch(), config: { namingMode: "anchored" },
+      complete: async () => result(labels.shift()!),
+    });
+    await test.response(response);
+    assert.equal(test.name, "Early draft");
+    await test.reload();
+    await test.settled();
+    assert.equal(test.name, "Pool repair");
+    await test.manual();
+    assert.equal(test.name, "Pool repair + Cache tests");
+    await test.reload();
+    await test.settled();
+    assert.equal(test.calls.length, 3, "reload must preserve cooldown");
+    await test.manual();
+    assert.equal(test.name, "Pool repair + Index tuning");
+    assert.equal(test.titles.at(-1), "π - Pool repair + Index tuning");
+    assert.match(test.calls[3].context.messages[0].content[0].text, /<current-name>Cache tests<\/current-name>/);
+    await test.manual();
+    assert.equal(test.name, "Pool repair");
+    assert.equal(test.calls.length, 5);
+  });
+
+  it("falls back locally for invalid segments without another model call or lost cooldown", async t => {
+    for (const label of ["React + Vite", "Go  2"]) {
+      const test = await setup(t, {
+        user: "React tooling", config: { namingMode: "anchored", model: "fixture/primary", fallbackModels: ["fixture/backup"] },
+        complete: async () => result(label),
+      });
+      await test.response(response);
+      await test.settled();
+      await test.settled();
+      assert.deepEqual(test.calls.map(call => call.model.id), ["primary", "primary"]);
+      assert.equal(test.name, "React tooling");
+      assert.equal(test.markers.at(-1).source, "fallback");
+    }
+  });
+
+  it("keeps local fallback labels across reload and rejects nested topics from either source", async t => {
+    const replies = [undefined, "Alpha + Beta", undefined, "C++ tools"];
+    const test = await setup(t, {
+      user: "Pool repair", config: { namingMode: "anchored" },
+      complete: async () => {
+        const next = replies.shift();
+        if (!next) throw new Error("offline");
+        return result(next);
+      },
+    });
+    await test.settled();
+    assert.equal(test.name, "Pool repair");
+    await test.reload();
+    test.branch.splice(0, 2, { type: "message", message: { role: "user", content: "Gamma + Delta" } });
+    await test.manual();
+    await test.manual();
+    assert.equal(test.markers.length, 1, "neither nested label should be saved");
+    await test.manual();
+    assert.equal(test.name, "Pool repair + C++ tools");
+  });
+
   it("keeps the response snapshot and animation through early naming, tools and gated refinement", async t => {
     let finishRefinement: any;
     let pass = 0;

@@ -63,6 +63,7 @@ Config file is **auto-generated** on first use at `~/.pi/agent/pi-autoname.json`
   "model": "",
   "fallbackModels": [],
   "language": "auto",
+  "namingMode": "replace",
   "cooldownMinutes": 10,
   "debug": false,
   "respectManualName": false,
@@ -77,10 +78,21 @@ Config file is **auto-generated** on first use at `~/.pi/agent/pi-autoname.json`
 | `model` | string | _(session model)_ | Primary model (`provider/modelId` or `provider/modelId:thinking`). Empty = use session model |
 | `fallbackModels` | string[] | `[]` | Additional models to try if primary fails; the same `:thinking` suffix is supported |
 | `language` | string | `"auto"` | BCP 47 locale such as `zh-CN`, `zh-TW`, or `en` for AI names; explicit values override detection and the Pi locale |
+| `namingMode` | string | `"replace"` | Replace the previous name, or use `"anchored"` to keep the original topic alongside the latest one. |
 | `cooldownMinutes` | number | `10` | Minutes between periodic re-names |
 | `debug` | boolean | `false` | Enable debug logging |
 | `respectManualName` | boolean | `false` | When `false` (default), a `/name` change gets one cooldown window before automatic naming resumes. Set to `true` to keep a user-issued `/name` until `/autoname` is explicitly run. |
 | `includeCustomMessages` | boolean \| string[] | `false` | Include `custom_message` entries as context in the naming prompt. `false` ignores them, `true` includes all of them, and an array whitelists them by `customType`. Use this when messages injected by pi extensions carry valuable information for naming. |
+
+### Keep the original topic
+
+Set `"namingMode": "anchored"` to recognize a long session even after the work changes. For example:
+
+`Pool repair` → `Pool repair + Cache tests` → `Pool repair + Index tuning` → `Pool repair`
+
+The first settled label becomes the anchor, not the early draft. If refinement fails, the draft stays as the anchor. Periodic updates and `/autoname` replace only the latest label. Matching labels collapse to one. Each label passes the usual 5–15 character check; a standalone `+` is reserved for the separator. Only the latest label is supplied as the previous name, with no extra model calls.
+
+The anchor survives reload and resume. `/name` clears it and follows `respectManualName` as usual. With no saved anchor (including older sessions), the next successful non-provisional naming pass starts one. Switching back to `"replace"` restores single labels on the next successful rename.
 
 ### Example: Model fallback chain
 

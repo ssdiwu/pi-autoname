@@ -1,4 +1,4 @@
-import type { AutonameConfig, DialoguePart, RenameMarker } from "./lib.ts";
+import { isHighQualityName, type AutonameConfig, type DialoguePart, type RenameMarker } from "./lib.ts";
 
 export type NamingState = "unnamed" | "named" | "fallback";
 export type NamingSource = "ai" | "fallback";
@@ -21,7 +21,7 @@ export interface NamingControllerRuntime {
   now(): number;
   getConfig(): AutonameConfig;
   getCurrentName(): string | undefined;
-  appendMarker(marker: { name: string; source: NamingSource; timestamp: number; provisional?: boolean } | { event: "user_rename"; name: string; timestamp: number }): void;
+  appendMarker(marker: { name: string; source: NamingSource; timestamp: number; provisional?: boolean; anchored?: boolean } | { event: "user_rename"; name: string; timestamp: number }): void;
   setSessionName(name: string): void;
   generateName(request: NamingRequest): Promise<NamingResult | undefined>;
   debug(message: string): void;
@@ -41,6 +41,12 @@ export function normalizeName(name: string | undefined): string | undefined {
   return normalized || undefined;
 }
 
+// Check the label as it will be saved. Reserve a standalone plus, but allow C++.
+export function isSingleLabel(name: string): boolean {
+  const label = normalizeName(name);
+  return !!label && isHighQualityName(label) && !/(?:^|\s)\+(?:\s|$)/.test(label);
+}
+
 export function createNamingController(runtime: NamingControllerRuntime): NamingController {
   let state: NamingState = "unnamed";
   let lastRenameTime = 0;
@@ -50,15 +56,18 @@ export function createNamingController(runtime: NamingControllerRuntime): Naming
   let activeRequest: AbortController | undefined;
   let earlyAttempted = false;
   let needsRefinement = false;
+  let topics: { anchor: string; latest: string } | undefined;
 
-  const applyResult = (result: NamingResult, sequence: number, provisional: boolean): NamingResult | undefined => {
+  const applyResult = (result: NamingResult, sequence: number, provisional: boolean, anchored: boolean): NamingResult | undefined => {
     if (sequence !== requestSequence) {
       runtime.debug("skip stale naming result");
       return undefined;
     }
 
-    const name = normalizeName(result.name);
-    if (!name) return undefined;
+    const latest = normalizeName(result.name);
+    if (!latest || (anchored && !isSingleLabel(latest))) return undefined;
+    const anchor = anchored && !provisional ? topics?.anchor ?? latest : undefined;
+    const name = anchor && anchor !== latest ? `${anchor} + ${latest}` : latest;
 
     const now = runtime.now();
     const currentName = normalizeName(runtime.getCurrentName());
@@ -73,7 +82,12 @@ export function createNamingController(runtime: NamingControllerRuntime): Naming
       runtime.debug("session name already current");
     }
 
-    runtime.appendMarker({ name, source: result.source, timestamp: now, ...(provisional ? { provisional: true } : {}) });
+    topics = anchor ? { anchor, latest } : undefined;
+    runtime.appendMarker({
+      name, source: result.source, timestamp: now,
+      ...(provisional ? { provisional: true } : {}),
+      ...(anchor ? { anchored: true } : {}),
+    });
     state = result.source === "ai" ? "named" : "fallback";
     lastRenameTime = now;
     return { ...result, name };
@@ -91,11 +105,11 @@ export function createNamingController(runtime: NamingControllerRuntime): Naming
     try {
       const result = await runtime.generateName({
         mode,
-        currentName: normalizeName(runtime.getCurrentName()),
+        currentName: topics?.latest ?? normalizeName(runtime.getCurrentName()),
         signal: controller.signal,
         ...(dialogue ? { dialogue } : {}),
       });
-      return result ? applyResult(result, sequence, provisional) : undefined;
+      return result ? applyResult(result, sequence, provisional, config.namingMode === "anchored") : undefined;
     } catch {
       if (!controller.signal.aborted) {
         runtime.debug("naming request failed");
@@ -106,11 +120,39 @@ export function createNamingController(runtime: NamingControllerRuntime): Naming
     }
   };
 
+  // Settlement and /autoname both consume the pending refinement. If neither
+  // model nor fallback succeeds, finalize the visible draft without a new cooldown.
+  const finishDraft = async (mode: "periodic" | "manual") => {
+    const config = runtime.getConfig();
+    if (config.enabled === false || config.namingMode !== "anchored" || state === "unnamed") {
+      needsRefinement = false;
+      return rename(mode);
+    }
+    // Keep the draft pending so a superseding /autoname can finalize it.
+    const draft = normalizeName(runtime.getCurrentName());
+    const pending = rename(mode);
+    const sequence = requestSequence;
+    const result = await pending;
+    if (sequence !== requestSequence) return result;
+    needsRefinement = false;
+    if (result || !draft || !isSingleLabel(draft)) return result;
+    if (draft !== normalizeName(runtime.getCurrentName())) return undefined;
+
+    topics = { anchor: draft, latest: draft };
+    try {
+      runtime.appendMarker({ name: draft, source: state === "fallback" ? "fallback" : "ai", timestamp: lastRenameTime, anchored: true });
+    } catch {
+      runtime.debug("could not persist settled draft");
+    }
+    return undefined;
+  };
+
   return {
     restore(marker, existingName) {
       const existing = normalizeName(existingName);
       pendingNameEchoes.length = 0;
       manualName = undefined;
+      topics = undefined;
       lastRenameTime = 0;
       earlyAttempted = false;
       needsRefinement = false;
@@ -124,6 +166,13 @@ export function createNamingController(runtime: NamingControllerRuntime): Naming
         }
         state = marker.source === "ai" ? "named" : "fallback";
         needsRefinement = marker.provisional === true;
+        // Never infer an anchor by splitting a manual or legacy session name.
+        if (!needsRefinement && marker.anchored) {
+          const [anchor, latest = anchor, extra] = existing.split(" + ");
+          if (extra === undefined && isSingleLabel(anchor) && isSingleLabel(latest)) {
+            topics = { anchor, latest };
+          }
+        }
         return;
       }
 
@@ -146,6 +195,7 @@ export function createNamingController(runtime: NamingControllerRuntime): Naming
       activeRequest = undefined;
       earlyAttempted = true;
       needsRefinement = false;
+      topics = undefined;
       manualName = normalized;
       lastRenameTime = runtime.now();
       state = "named";
@@ -168,9 +218,9 @@ export function createNamingController(runtime: NamingControllerRuntime): Naming
       if (config.enabled === false || (config.respectManualName && manualName)) return;
 
       if (needsRefinement) {
-        // Full task context supersedes any still-running first-pair request.
-        needsRefinement = false;
-        await rename("periodic");
+        // Supersede a first-pair request, but not a refinement already in flight.
+        if (activeRequest && state !== "unnamed") return;
+        await finishDraft("periodic");
         return;
       }
       if (activeRequest) return;
@@ -189,8 +239,7 @@ export function createNamingController(runtime: NamingControllerRuntime): Naming
 
     async renameManually() {
       earlyAttempted = true;
-      needsRefinement = false;
-      return rename("manual");
+      return needsRefinement ? finishDraft("manual") : rename("manual");
     },
 
     shutdown() {

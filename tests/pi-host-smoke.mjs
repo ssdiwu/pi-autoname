@@ -122,6 +122,18 @@ try {
   faux.setResponses([fauxAssistantMessage([{ type: "thinking", thinking: "Consider a concise title.\nRuntime naming" }])]);
   await runner.getCommand("autoname").handler("", runner.createCommandContext());
   assert.equal(session.getSessionName(), "Runtime naming");
+  writeConfig({ namingMode: "anchored", language: "en" });
+  for (const [label, expected] of [["Pool repair", "Pool repair"], ["Cache tests", "Pool repair + Cache tests"]]) {
+    faux.setResponses([fauxAssistantMessage(label)]);
+    await runner.getCommand("autoname").handler("", runner.createCommandContext());
+    assert.equal(session.getSessionName(), expected);
+  }
+  await runner.emit({ type: "session_shutdown", reason: "reload" });
+  runner = await start();
+  faux.setResponses([fauxAssistantMessage("Index tuning")]);
+  await runner.getCommand("autoname").handler("", runner.createCommandContext());
+  assert.equal(session.getSessionName(), "Pool repair + Index tuning");
+  assert.match(requests.at(-1).context.messages[0].content[0].text, /<current-name>Cache tests<\/current-name>/);
   writeConfig({});
   user("Fix connection pool leaks in the database layer");
   faux.setResponses([() => { throw new Error("offline fixture model failure"); }]);

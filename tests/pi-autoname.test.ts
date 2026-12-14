@@ -39,6 +39,10 @@ describe("configuration and privacy", () => {
     assert.equal(normalizeConfig({ cooldownMinutes: Number.NaN }).cooldownMinutes, DEFAULT_CONFIG.cooldownMinutes);
     assert.equal(normalizeConfig({ fallbackModels: "bad" }).fallbackModels?.length, 0);
     assert.equal(normalizeConfig({ respectManualName: true }).respectManualName, true);
+    assert.equal(normalizeConfig({ namingMode: "anchored" }).namingMode, "anchored");
+    for (const namingMode of [undefined, "replace", "other", true]) {
+      assert.equal(normalizeConfig({ namingMode }).namingMode, "replace");
+    }
   });
 
   it("enables the title spinner by default with an independent boolean opt-out", () => {

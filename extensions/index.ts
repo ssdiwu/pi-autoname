@@ -34,6 +34,7 @@ import {
 } from "./lib.ts";
 import {
   createNamingController,
+  isSingleLabel,
   type NamingMode,
   type NamingResult,
 } from "./controller.ts";
@@ -276,7 +277,7 @@ function extractDialogue(ctx: ExtensionContext, mode: NamingMode, config: Autona
   return mode === "initial" ? getInitialDialogue(branch, options) : getRecentNamingDialogue(branch, options);
 }
 
-function fallbackName(parts: DialoguePart[], expectedLanguage?: NamingLanguage): NamingResult | undefined {
+function fallbackName(parts: DialoguePart[], expectedLanguage: NamingLanguage | undefined, anchored: boolean): NamingResult | undefined {
   for (let index = parts.length - 1; index >= 0; index -= 1) {
     if (parts[index].role !== "user") continue;
     const redacted = redactSensitiveText(parts[index].text);
@@ -285,7 +286,8 @@ function fallbackName(parts: DialoguePart[], expectedLanguage?: NamingLanguage):
     // Fallbacks draw from the user's own words, but the latest turn alone can be
     // in another language (a pasted English error, a temporary English ask);
     // prefer earlier turns that match the session's dominant user language.
-    if (!isHighQualityName(name) || !matchesNamingLanguage(name, expectedLanguage)) continue;
+    const valid = anchored ? isSingleLabel(name) : isHighQualityName(name);
+    if (!valid || !matchesNamingLanguage(name, expectedLanguage)) continue;
     return { name, source: "fallback" };
   }
   return undefined;
@@ -383,15 +385,18 @@ async function generateName(
   // the language only exists once the first user messages have landed.
   const expectedLanguage = config.language === "auto" ? detectDominantUserLanguage(languageParts) : undefined;
   const startedAt = Date.now();
+  const anchored = config.namingMode === "anchored";
 
   for (const { model, thinking } of buildModelChain(config, ctx)) {
     if (AI_TOTAL_BUDGET_MS - (Date.now() - startedAt) <= 0 || signal.aborted) break;
     const attempt = await attemptModel(model, thinking, prompt, ctx, signal, expectedLanguage, startedAt);
+    // An unusable segment should use local fallback, not another model call.
+    if (attempt.name && anchored && !isSingleLabel(attempt.name)) break;
     if (attempt.name) return { name: attempt.name, source: "ai" };
     if (attempt.failed) return undefined;
   }
 
-  return fallbackName(parts, expectedLanguage);
+  return fallbackName(parts, expectedLanguage, anchored);
 }
 
 export default function extension(pi: ExtensionAPI): void {

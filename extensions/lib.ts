@@ -142,6 +142,7 @@ export interface AutonameConfig {
   fallbackModels?: string[];
   /** BCP 47 locale for AI labels; auto keeps user-message detection. */
   language?: string;
+  namingMode?: "replace" | "anchored";
   cooldownMinutes?: number;
   debug?: boolean;
   /**
@@ -173,6 +174,7 @@ export const DEFAULT_CONFIG: Required<AutonameConfig> = {
   model: "",
   fallbackModels: [],
   language: "auto",
+  namingMode: "replace",
   cooldownMinutes: 10,
   debug: false,
   respectManualName: false,
@@ -251,6 +253,7 @@ export function normalizeConfig(input: unknown): AutonameConfig {
           .map((item) => item.trim())
           .filter(Boolean)
       : [...DEFAULT_CONFIG.fallbackModels],
+    namingMode: raw.namingMode === "anchored" ? "anchored" : DEFAULT_CONFIG.namingMode,
     cooldownMinutes: cooldown,
     debug: typeof raw.debug === "boolean" ? raw.debug : DEFAULT_CONFIG.debug,
     respectManualName:
@@ -376,8 +379,8 @@ export function coerceCandidateName(text: string): string {
 
 /** A persisted pi-autoname state marker — one of three flavors. */
 export type RenameMarker =
-  | { kind: "ai"; name: string; source: "ai"; timestamp: number; provisional?: boolean }
-  | { kind: "fallback"; name: string; source: "fallback"; timestamp: number; provisional?: boolean }
+  | { kind: "ai"; name: string; source: "ai"; timestamp: number; provisional?: boolean; anchored?: boolean }
+  | { kind: "fallback"; name: string; source: "fallback"; timestamp: number; provisional?: boolean; anchored?: boolean }
   | { kind: "user_rename"; name: string; timestamp: number };
 
 /**
@@ -409,6 +412,7 @@ export function parseRenameMarker(data: unknown): RenameMarker | undefined {
       source: "ai",
       timestamp: typeof obj.timestamp === "number" ? obj.timestamp : 0,
       ...(obj.provisional === true ? { provisional: true } : {}),
+      ...(obj.anchored === true ? { anchored: true } : {}),
     };
   }
   if (obj.source === "fallback" && typeof obj.name === "string") {
@@ -418,6 +422,7 @@ export function parseRenameMarker(data: unknown): RenameMarker | undefined {
       source: "fallback",
       timestamp: typeof obj.timestamp === "number" ? obj.timestamp : 0,
       ...(obj.provisional === true ? { provisional: true } : {}),
+      ...(obj.anchored === true ? { anchored: true } : {}),
     };
   }
 

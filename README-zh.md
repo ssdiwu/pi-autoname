@@ -63,6 +63,7 @@ Idle:     π - Database retries
   "model": "",
   "fallbackModels": [],
   "language": "auto",
+  "namingMode": "replace",
   "cooldownMinutes": 10,
   "debug": false,
   "respectManualName": false,
@@ -77,10 +78,21 @@ Idle:     π - Database retries
 | `model` | string | _（会话模型）_ | 主模型（`provider/modelId` 或 `provider/modelId:thinking`）。留空 = 使用会话模型 |
 | `fallbackModels` | string[] | `[]` | 主模型失败时依次尝试的备用模型；同样支持 `:thinking` 后缀 |
 | `language` | string | `"auto"` | BCP 47 locale，如 `zh-CN`、`zh-TW` 或 `en`，用于 AI 命名；显式值优先于自动检测与 Pi locale |
+| `namingMode` | string | `"replace"` | 默认替换旧名称，设为 `"anchored"` 时同时保留初始主题与最新主题。 |
 | `cooldownMinutes` | number | `10` | 周期改名之间的分钟数 |
 | `debug` | boolean | `false` | 开启调试日志 |
 | `respectManualName` | boolean | `false` | 为 `false`（默认）时，`/name` 改名会获得一个冷却窗口，之后自动命名可恢复。设为 `true` 时，用户通过 `/name` 设定的名称会被保留，直到显式执行 `/autoname`。 |
 | `includeCustomMessages` | boolean \| string[] | `false` | 把 `custom_message` 条目作为命名提示词的上下文。`false` 忽略它们，`true` 全部纳入，数组则按 `customType` 白名单纳入。当 Pi 扩展注入的消息携带对命名有价值的信息时使用。 |
+
+### 保留初始主题
+
+设置 `"namingMode": "anchored"` 开启锚定命名。长会话即使换了话题，也能一眼认出最初的任务。例如：
+
+`修复连接池` → `修复连接池 + 缓存单元测试` → `修复连接池 + 数据库索引优化` → `修复连接池`
+
+锚点取首轮收口后的正式标签，而不是提前生成的初名。若收口修订失败，则保留初名作为锚点。周期改名与 `/autoname` 只更新最新标签，两个标签相同时只显示一个。每个标签分别通过原有的 5–15 字符校验，独立的 `+` 保留作分隔符。模型只收到最新标签作为旧名称参考，不增加模型调用。
+
+重载或恢复会话后锚点仍然有效。`/name` 清除锚点，照常遵循 `respectManualName`。没有已保存锚点时（包括旧会话），下一次成功生成的正式标签成为锚点。切回 `"replace"` 后，下次成功改名时恢复单标签。
 
 ### 示例：模型回退链
 
